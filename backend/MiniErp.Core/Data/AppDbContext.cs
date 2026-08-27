@@ -41,6 +41,15 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Presupuesto>().HasIndex(p => p.Numero).IsUnique();
         modelBuilder.Entity<Factura>().HasIndex(f => f.Numero).IsUnique();
 
+        // Concurrencia optimista. EF incluye el valor original de estas columnas en el
+        // WHERE del UPDATE: si otro proceso las cambio mientras tanto, el UPDATE afecta
+        // cero filas y EF lanza DbUpdateConcurrencyException en vez de pisar el dato.
+        //
+        // Estado frena que un presupuesto se facture dos veces en paralelo; StockActual
+        // frena que dos facturaciones simultaneas pierdan uno de los dos descuentos.
+        modelBuilder.Entity<Presupuesto>().Property(p => p.Estado).IsConcurrencyToken();
+        modelBuilder.Entity<Articulo>().Property(a => a.StockActual).IsConcurrencyToken();
+
         modelBuilder.Entity<Articulo>().Property(a => a.PrecioUnitario).HasColumnType("decimal(18,2)");
         modelBuilder.Entity<Articulo>().Property(a => a.AlicuotaIva).HasColumnType("decimal(5,2)");
 

@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using MiniErp.Core.Data;
 using MiniErp.Core.Models;
 
@@ -79,7 +79,6 @@ public class FacturacionService
 
         var factura = new Factura
         {
-            Numero = await _numeracion.ProximoNumeroFacturaAsync(),
             Fecha = DateTime.UtcNow,
             PresupuestoId = presupuesto.Id,
             Subtotal = totales.Subtotal,
@@ -90,9 +89,24 @@ public class FacturacionService
         presupuesto.Estado = EstadoPresupuesto.Facturado;
         _db.Facturas.Add(factura);
 
-        // Un unico SaveChanges: descuento de stock, alta de factura y cambio de estado
-        // se confirman o se descartan juntos.
-        await _db.SaveChangesAsync();
+        // Un unico SaveChanges: descuento de stock, alta de factura y cambio de estado se
+        // confirman o se descartan juntos. El numero se asigna dentro del reintento, por si
+        // otra facturacion concurrente se quedo con el mismo.
+        try
+        {
+            await NumeracionService.ReintentarPorNumeroAsync(
+                async () => factura.Numero = await _numeracion.ProximoNumeroFacturaAsync(),
+                () => _db.SaveChangesAsync());
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            // Otra facturacion toco el mismo presupuesto o el mismo stock entre la
+            // validacion y el guardado. Nada se confirmo: el usuario reintenta y en el
+            // segundo intento vera el motivo real (ya facturado, o sin stock).
+            throw new InvalidOperationException(
+                "El presupuesto o el stock cambiaron mientras se facturaba. Volve a intentar.", ex);
+        }
+
         return factura;
     }
 }
