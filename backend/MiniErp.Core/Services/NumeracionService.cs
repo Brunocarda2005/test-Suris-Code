@@ -3,6 +3,15 @@ using MiniErp.Core.Data;
 
 namespace MiniErp.Core.Services;
 
+/// <summary>
+/// Numeracion de comprobantes.
+///
+/// Limitacion conocida: leer el maximo y sumar uno no es atomico, asi que dos altas
+/// concurrentes podrian tomar el mismo numero. Con SQLite y un unico proceso no se
+/// manifiesta; el indice unico sobre Numero (ver AppDbContext) hace que, de ocurrir,
+/// la segunda alta falle en lugar de duplicar. La solucion definitiva es una tabla de
+/// contadores con bloqueo o una secuencia del motor.
+/// </summary>
 public class NumeracionService
 {
     private readonly AppDbContext _db;
@@ -11,9 +20,10 @@ public class NumeracionService
 
     public async Task<int> ProximoNumeroPresupuestoAsync()
     {
-        // El proximo numero se calcula a partir de la cantidad de presupuestos existentes.
-        var cantidad = await _db.Presupuestos.CountAsync();
-        return cantidad + 1;
+        // Sobre el maximo, no sobre la cantidad: contar filas repite numeros apenas
+        // se borra un presupuesto.
+        var max = await _db.Presupuestos.MaxAsync(p => (int?)p.Numero) ?? 0;
+        return max + 1;
     }
 
     public async Task<int> ProximoNumeroFacturaAsync()

@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using MiniErp.Core.Models;
 
 namespace MiniErp.Core.Data;
@@ -15,6 +15,11 @@ public class AppDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        // Los numeros de comprobante son secuenciales y no se repiten: el indice unico
+        // es la red de contencion frente a dos altas concurrentes.
+        modelBuilder.Entity<Presupuesto>().HasIndex(p => p.Numero).IsUnique();
+        modelBuilder.Entity<Factura>().HasIndex(f => f.Numero).IsUnique();
+
         modelBuilder.Entity<Articulo>().Property(a => a.PrecioUnitario).HasColumnType("decimal(18,2)");
         modelBuilder.Entity<Articulo>().Property(a => a.AlicuotaIva).HasColumnType("decimal(5,2)");
 
