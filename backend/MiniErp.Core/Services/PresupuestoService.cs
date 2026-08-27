@@ -140,13 +140,24 @@ public class PresupuestoService
             .ToListAsync();
     }
 
-    public async Task EliminarAsync(int id)
+    /// <summary>
+    /// Elimina un presupuesto. Sus items se borran en cascada.
+    /// </summary>
+    /// <returns><c>false</c> si el presupuesto no existe.</returns>
+    /// <exception cref="InvalidOperationException">Si el presupuesto ya fue facturado.</exception>
+    public async Task<bool> EliminarAsync(int id)
     {
         var presupuesto = await _db.Presupuestos.FindAsync(id);
-        if (presupuesto is not null)
-        {
-            _db.Presupuestos.Remove(presupuesto);
-            await _db.SaveChangesAsync();
-        }
+        if (presupuesto is null) return false;
+
+        // La FK de Factura es requerida, con lo que EF borra en cascada: eliminar un
+        // presupuesto facturado se llevaria puesto el comprobante, sin devolver el
+        // stock ya descontado y quemando el numero de factura.
+        if (presupuesto.Estado == EstadoPresupuesto.Facturado)
+            throw new InvalidOperationException("El presupuesto ya fue facturado y no se puede eliminar.");
+
+        _db.Presupuestos.Remove(presupuesto);
+        await _db.SaveChangesAsync();
+        return true;
     }
 }
