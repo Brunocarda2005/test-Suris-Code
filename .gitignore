@@ -13,8 +13,11 @@ obj/
 node_modules/
 dist/
 
+# macOS
+.DS_Store
+
 # IDE
 .vs/
 .vscode/
 .idea/
-*.DphysicalDrive
+*.swp
