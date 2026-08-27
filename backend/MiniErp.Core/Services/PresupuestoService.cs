@@ -93,13 +93,17 @@ public class PresupuestoService
             .FirstOrDefaultAsync(p => p.Id == id);
     }
 
+    /// <summary>
+    /// Lista todos los presupuestos, del mas nuevo al mas viejo. No filtra por estado:
+    /// el estado viaja en el DTO para que el cliente decida que puede hacer con cada uno.
+    /// </summary>
     public async Task<List<Presupuesto>> ListarAsync()
     {
         return await _db.Presupuestos
+            .AsNoTracking()
             .Include(p => p.Cliente)
             .Include(p => p.Items)
                 .ThenInclude(i => i.Articulo)
-            .Where(p => p.Estado != EstadoPresupuesto.Borrador)
             .OrderByDescending(p => p.Numero)
             .ToListAsync();
     }
