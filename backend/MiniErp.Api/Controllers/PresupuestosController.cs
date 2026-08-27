@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Mvc;
 using MiniErp.Api.Dtos;
 using MiniErp.Core.Models;
 using MiniErp.Core.Services;
@@ -57,6 +57,10 @@ public class PresupuestosController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>
+    /// Arma el DTO de salida. Los importes salen del servicio, nunca recalculados aca:
+    /// la regla de calculo tiene una sola definicion.
+    /// </summary>
     private PresupuestoDto MapToDto(Presupuesto p)
     {
         var totales = _service.CalcularTotales(p);
@@ -69,7 +73,8 @@ public class PresupuestosController : ControllerBase
             i.PrecioUnitario,
             i.DescuentoPct,
             i.AlicuotaIva,
-            i.Cantidad * i.PrecioUnitario * (1 - i.DescuentoPct / 100m)
+            PresupuestoService.SubtotalLinea(i),
+            PresupuestoService.IvaLinea(i)
         )).ToList();
 
         return new PresupuestoDto(

@@ -44,7 +44,8 @@ public record PresupuestoItemDto(
     decimal PrecioUnitario,
     decimal DescuentoPct,
     decimal AlicuotaIva,
-    decimal SubtotalLinea);
+    decimal SubtotalLinea,
+    decimal IvaLinea);
 
 public record PresupuestoDto(
     int Id,
