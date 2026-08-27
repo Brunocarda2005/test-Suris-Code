@@ -116,6 +116,35 @@ public class PresupuestoService
         return presupuesto;
     }
 
+    /// <summary>
+    /// Clona un presupuesto con numero nuevo, fecha de hoy y en estado Borrador.
+    /// Conserva cliente, validez, cantidades y descuentos, pero vuelve a tomar precio
+    /// y alicuota del articulo: el duplicado se cotiza a valores de hoy.
+    /// </summary>
+    /// <returns><c>null</c> si el presupuesto original no existe.</returns>
+    public async Task<Presupuesto?> DuplicarAsync(int id)
+    {
+        var original = await _db.Presupuestos
+            .AsNoTracking()
+            .Include(p => p.Items)
+            .FirstOrDefaultAsync(p => p.Id == id);
+
+        if (original is null) return null;
+
+        var items = original.Items
+            .Select(i => new PresupuestoItem
+            {
+                ArticuloId = i.ArticuloId,
+                Cantidad = i.Cantidad,
+                DescuentoPct = i.DescuentoPct
+            })
+            .ToList();
+
+        // CrearAsync ya toma precio y alicuota actuales del articulo, que es justamente
+        // el refresco de precios que pide el duplicado.
+        return await CrearAsync(original.ClienteId, original.ValidezDias, items);
+    }
+
     public async Task<Presupuesto?> ObtenerAsync(int id)
     {
         return await _db.Presupuestos
