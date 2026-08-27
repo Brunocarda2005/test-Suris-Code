@@ -224,6 +224,21 @@ public class PresupuestoServiceTests
             () => service.CrearAsync(clienteId, 15, UnItem(999)));
     }
 
+    [Fact]
+    public async Task Crear_NormalizaElDescuentoADosDecimales()
+    {
+        var (service, db) = Armar();
+        var (clienteId, articuloId) = await SeedBasico(db, precio: 100m);
+
+        // La columna declara decimal(5,2) y el cliente calcula su total en vivo con dos
+        // decimales. Si el backend guardara 33,333 los dos totales no coincidirian.
+        var presupuesto = await service.CrearAsync(clienteId, 15, UnItem(articuloId, 3, descuento: 33.333m));
+
+        var item = Assert.Single(presupuesto.Items);
+        Assert.Equal(33.33m, item.DescuentoPct);
+        Assert.Equal(200.01m, PresupuestoService.SubtotalLinea(item)); // 300 - 33,33%
+    }
+
     // ---------- Snapshot de precio ----------
 
     [Fact]

@@ -99,11 +99,15 @@ public class PresupuestoService
             // Snapshot: si manana cambia el precio o la alicuota, este presupuesto no se mueve.
             item.PrecioUnitario = articulo.PrecioUnitario;
             item.AlicuotaIva = articulo.AlicuotaIva;
+
+            // El descuento se normaliza a 2 decimales, que es lo que declara la columna
+            // y lo unico que el cliente puede replicar en su calculo en vivo. Sin esto,
+            // un 33,333 enviado por API daria un total distinto al que muestra el editor.
+            item.DescuentoPct = Redondear(item.DescuentoPct);
         }
 
         var presupuesto = new Presupuesto
         {
-            Numero = await _numeracion.ProximoNumeroPresupuestoAsync(),
             Fecha = DateTime.UtcNow,
             ClienteId = clienteId,
             Estado = EstadoPresupuesto.Borrador,
@@ -112,7 +116,13 @@ public class PresupuestoService
         };
 
         _db.Presupuestos.Add(presupuesto);
-        await _db.SaveChangesAsync();
+
+        // El numero se asigna dentro del reintento: si otra alta concurrente se quedo con
+        // el mismo, el indice unico rechaza el guardado y se recalcula.
+        await NumeracionService.ReintentarPorNumeroAsync(
+            async () => presupuesto.Numero = await _numeracion.ProximoNumeroPresupuestoAsync(),
+            () => _db.SaveChangesAsync());
+
         return presupuesto;
     }
 
