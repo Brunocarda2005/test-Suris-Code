@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { moneda } from './domain/formato';
 import { PresupuestoEditor } from './components/PresupuestoEditor';
 import { PresupuestosGrid } from './components/PresupuestosGrid';
+import { ReporteTopArticulos } from './components/ReporteTopArticulos';
 
-type Vista = 'presupuestos' | 'nuevo';
+type Vista = 'presupuestos' | 'nuevo' | 'reporte';
 
 export default function App() {
   const [vista, setVista] = useState<Vista>('presupuestos');
@@ -23,6 +24,23 @@ export default function App() {
           <span className="encabezado__logo">ERP</span>
           <h1>Presupuestos y facturacion</h1>
         </div>
+
+        <nav className="pestanas">
+          <button
+            type="button"
+            className={`pestana ${vista !== 'reporte' ? 'pestana--activa' : ''}`}
+            onClick={() => irA('presupuestos')}
+          >
+            Presupuestos
+          </button>
+          <button
+            type="button"
+            className={`pestana ${vista === 'reporte' ? 'pestana--activa' : ''}`}
+            onClick={() => irA('reporte')}
+          >
+            Reporte
+          </button>
+        </nav>
       </header>
 
       <main className="contenido">
@@ -39,6 +57,8 @@ export default function App() {
             }}
           />
         )}
+
+        {vista === 'reporte' && <ReporteTopArticulos />}
       </main>
     </div>
   );
