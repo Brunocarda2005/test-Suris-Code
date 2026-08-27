@@ -210,13 +210,13 @@ intentar.
 
 **Hecho.**
 
-| | |
-|---|---|
-| Parte A — bugs | 9 corregidos y documentados. Los 6 tests originales pasan, sin tocarlos. |
-| Parte B — cliente | Grilla, alta con búsqueda de artículos y totales en vivo, facturar con manejo de error. |
-| Parte C.4 — duplicar | `POST /api/presupuestos/{id}/duplicar` + botón en la grilla. |
-| Parte C.5 — reporte | `GET /api/reportes/top-articulos` + vista con rango de fechas y top N. |
-| Parte C.6 — tests | 39 tests propios de backend (45 en total) y 13 del cliente. |
+|                      |                                                                                         |
+| -------------------- | --------------------------------------------------------------------------------------- |
+| Parte A — bugs       | 9 corregidos y documentados. Los 6 tests originales pasan, sin tocarlos.                |
+| Parte B — cliente    | Grilla, alta con búsqueda de artículos y totales en vivo, facturar con manejo de error. |
+| Parte C.4 — duplicar | `POST /api/presupuestos/{id}/duplicar` + botón en la grilla.                            |
+| Parte C.5 — reporte  | `GET /api/reportes/top-articulos` + vista con rango de fechas y top N.                  |
+| Parte C.6 — tests    | 39 tests propios de backend (45 en total) y 13 del cliente.                             |
 
 **Cómo prioricé.** Primero los bugs, de mayor a menor riesgo: el IVA porque es la regla
 que todo lo demás usa (la factura congela esos totales y el cliente los replica), después
@@ -300,7 +300,7 @@ paridad del total en vivo contra el backend en 8 combinaciones con descuentos de
 
 1. **El editor mostraba un botón muerto.** «Guardar presupuesto» se deshabilitaba mientras
    hubiera datos faltantes, pero los mensajes que explican qué falta sólo aparecen
-   *después* del primer intento de guardar. Como el botón estaba deshabilitado, el clic
+   _después_ del primer intento de guardar. Como el botón estaba deshabilitado, el clic
    nunca ocurría: el usuario quedaba frente a un botón inerte sin ninguna pista. Ahora el
    botón queda habilitado y el clic muestra la lista de problemas y marca los campos.
 
@@ -353,9 +353,6 @@ tenerlos a la vista:
   documentación del modelo: SQLite tiene afinidad de tipos, no tipos estrictos, y guardó
   sin chistar el `33.333` del defecto 2. Sobre SQL Server el motor lo habría redondeado y
   el síntoma habría sido otro. La precisión la sostiene `decimal` en C#, no la base.
-- **No hay forma de reponer stock.** La API sólo expone lectura de artículos, así que el
-  stock únicamente baja. Después de suficientes facturas, ART-006 llega a cero y no hay
-  manera de recargarlo sin borrar la base. Un ERP real necesita el movimiento inverso.
 - **Un descuento del 100 % emite una factura de $0.** La regla 7 sólo acota el descuento a
   0–100, así que es legal según la consigna. Es un caso que un ERP real bloquearía o
   pediría autorizar.
@@ -383,6 +380,9 @@ tenerlos a la vista:
 4. **Persistir los importes por línea al facturar.** Hoy la factura guarda los totales
    pero el detalle se recalcula desde el presupuesto. Si mañana cambia la regla de
    redondeo, las facturas viejas cambian de número.
+5. **Mejorar los estilos.** Hice unos estilos muy basicos unicamente para centrarme en la logica
+   suponiendo que se valoriaria mas la logica que el estilo ya que no es un puesto incial, pero evidentemente
+   poner estilos mucho mas completos y mejores para el usuario no habria significado ningun problema
 
 **API**
 
