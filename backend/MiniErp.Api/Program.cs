@@ -11,6 +11,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 builder.Services.AddScoped<NumeracionService>();
 builder.Services.AddScoped<PresupuestoService>();
 builder.Services.AddScoped<FacturacionService>();
+builder.Services.AddScoped<ReportesService>();
 
 builder.Services.AddControllers();
 
