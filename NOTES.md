@@ -10,7 +10,7 @@ cd backend/MiniErp.Api && dotnet run
 cd frontend && npm install && npm run dev
 
 # Tests
-cd backend  && dotnet test   # 39 tests
+cd backend  && dotnet test   # 45 tests
 cd frontend && npm test      # 13 tests
 ```
 
@@ -141,12 +141,18 @@ equivocado.
 **Cómo lo resolví.** Un `ValueConverter` aplicado a todas las propiedades `DateTime` del
 modelo, en un solo lugar.
 
-### Limitación conocida que dejé documentada, no arreglada
+### Concurrencia
 
-`MAX(Numero) + 1` no es atómico: dos altas concurrentes pueden leer el mismo máximo. Con
-SQLite y un único proceso no se manifiesta, y el índice único hace que la segunda alta
-falle en lugar de duplicar el número. La solución real es una tabla de contadores con
-bloqueo o una secuencia del motor, y está anotada en el propio `NumeracionService`.
+`MAX(Numero) + 1` no es atómico: dos altas simultáneas pueden leer el mismo máximo. El
+índice único impide que se dupliquen y quien pierde la carrera reintenta con un número
+nuevo, hasta cinco veces. La solución de fondo sigue siendo una secuencia del motor, que
+evitaría la carrera en vez de resolverla después.
+
+La facturación va más allá del reintento: `Presupuesto.Estado` y `Articulo.StockActual`
+son tokens de concurrencia, así que EF incluye su valor original en el `WHERE` del
+`UPDATE` y el segundo escritor afecta cero filas en lugar de pisar el dato. Sin eso, ocho
+facturaciones simultáneas del mismo presupuesto emitían ocho facturas y descontaban el
+stock una sola vez. El detalle está en la sección de revisión final, más abajo.
 
 ---
 
@@ -210,7 +216,7 @@ intentar.
 | Parte B — cliente | Grilla, alta con búsqueda de artículos y totales en vivo, facturar con manejo de error. |
 | Parte C.4 — duplicar | `POST /api/presupuestos/{id}/duplicar` + botón en la grilla. |
 | Parte C.5 — reporte | `GET /api/reportes/top-articulos` + vista con rango de fechas y top N. |
-| Parte C.6 — tests | 33 tests propios de backend (39 en total) y 13 del cliente. |
+| Parte C.6 — tests | 39 tests propios de backend (45 en total) y 13 del cliente. |
 
 **Cómo prioricé.** Primero los bugs, de mayor a menor riesgo: el IVA porque es la regla
 que todo lo demás usa (la factura congela esos totales y el cliente los replica), después
@@ -280,16 +286,100 @@ andamiaje de Vite.
 
 ---
 
+## Revisión final: pruebas de extremo a extremo
+
+Antes de entregar levanté backend y cliente y recorrí la aplicación en un Chromium real
+con Playwright: **53 comprobaciones automatizadas** (37 funcionales sobre la UI y 16
+adversarias) más los 45 tests de backend y 13 del cliente. La suite E2E no está en el
+repo porque exige descargar un navegador; se armó aparte para esta verificación.
+
+Se probaron los 9 endpoints con sus casos de error, el recorrido completo de la UI, y la
+paridad del total en vivo contra el backend en 8 combinaciones con descuentos decimales.
+
+### Defectos que encontré y arreglé
+
+1. **El editor mostraba un botón muerto.** «Guardar presupuesto» se deshabilitaba mientras
+   hubiera datos faltantes, pero los mensajes que explican qué falta sólo aparecen
+   *después* del primer intento de guardar. Como el botón estaba deshabilitado, el clic
+   nunca ocurría: el usuario quedaba frente a un botón inerte sin ninguna pista. Ahora el
+   botón queda habilitado y el clic muestra la lista de problemas y marca los campos.
+
+2. **Divergencia de centavos con descuentos de más de 2 decimales.** Un `descuentoPct`
+   de `33.333` enviado por API se guardaba con precisión completa (subtotal 70.000,35)
+   mientras el editor calculaba con 33,33 (70.003,50): **$3,15 de diferencia**, que es
+   exactamente el fallo contra el que advierte el README. El backend ahora normaliza el
+   descuento a 2 decimales al crear, que es lo que declara la columna y lo único que el
+   cliente puede replicar.
+
+3. **Una colisión de numeración devolvía 500.** Los índices únicos que agregué al
+   arreglar el bug 3 hacen fallar la segunda alta concurrente, pero la
+   `DbUpdateException` resultante no la capturaba nadie: el cliente recibía un 500 y el
+   log una excepción no manejada. Ahora la asignación del número vive dentro de un
+   reintento acotado (5 intentos); si se agotan, sale un error de negocio legible.
+
+4. **Facturación concurrente: facturas duplicadas y stock perdido.** Con el reintento
+   anterior salió a la luz lo que el índice único venía tapando por accidente: 8
+   facturaciones simultáneas del mismo presupuesto emitían **8 facturas** y descontaban el
+   stock **una sola vez**. La guarda de idempotencia no alcanza porque las 8 leen el
+   estado antes de que ninguna guarde. Lo resolví con concurrencia optimista:
+   `Presupuesto.Estado` y `Articulo.StockActual` son ahora tokens de concurrencia, así que
+   EF incluye el valor original en el `WHERE` del `UPDATE` y el segundo escritor afecta
+   cero filas. Verificado: de 10 facturaciones simultáneas, 1 devuelve 200 y 9 devuelven
+   400 con mensaje de negocio, se emite una sola factura y el stock queda consistente.
+
+5. **El mensaje de validez mentía.** Con `validezDias: 5000` respondía «La validez debe
+   ser de al menos un día», cuando el problema era el límite superior. Ahora dice «entre
+   1 y 3650 días».
+
+6. **Los errores de formato filtraban internos.** Una cantidad que desborda `int32`
+   devolvía el mensaje crudo de System.Text.Json, con el nombre completo del DTO y
+   posiciones de byte. Ahora se responde nombrando el campo y nada más.
+
+### Lo que quedó verificado y no falló
+
+Inyección SQL en la búsqueda (EF parametriza; los comodines de `LIKE` se tratan como
+texto literal), XSS en el eco de la búsqueda (React escapa), presupuestos de 60 líneas,
+importes de 11 dígitos sin pérdida de precisión, presupuestos vencidos y rechazados,
+backend caído y respuestas 500 inesperadas, y que el reporte cuadre al centavo con la
+suma de las facturas emitidas. Cero excepciones de JavaScript en la página y cero
+excepciones no manejadas en el backend durante toda la corrida.
+
+### Hallazgos que son del planteo, no de la implementación
+
+No los toqué porque cambiarlos sería redefinir el alcance del challenge, pero conviene
+tenerlos a la vista:
+
+- **SQLite no aplica la precisión declarada.** `decimal(18,2)` y `decimal(5,2)` son
+  documentación del modelo: SQLite tiene afinidad de tipos, no tipos estrictos, y guardó
+  sin chistar el `33.333` del defecto 2. Sobre SQL Server el motor lo habría redondeado y
+  el síntoma habría sido otro. La precisión la sostiene `decimal` en C#, no la base.
+- **No hay forma de reponer stock.** La API sólo expone lectura de artículos, así que el
+  stock únicamente baja. Después de suficientes facturas, ART-006 llega a cero y no hay
+  manera de recargarlo sin borrar la base. Un ERP real necesita el movimiento inverso.
+- **Un descuento del 100 % emite una factura de $0.** La regla 7 sólo acota el descuento a
+  0–100, así que es legal según la consigna. Es un caso que un ERP real bloquearía o
+  pediría autorizar.
+- **El seeder corre una sola vez** (`if (db.Articulos.Any()) return;`), así que no hay
+  forma de volver al estado inicial sin borrar el archivo `.db`.
+- **La factura no guarda el detalle por línea**, sólo los tres totales y la FK al
+  presupuesto. Por eso el reporte tiene que reconstruirlo desde el presupuesto, y por eso
+  la agregación no puede hacerse en SQL.
+
+---
+
 ## Qué haría con más tiempo / qué falta para producción
 
 **Correctitud y datos**
 
 1. **Numeración transaccional.** Reemplazar `MAX + 1` por una tabla de contadores con
-   bloqueo o una secuencia del motor. Hoy el índice único evita el duplicado, pero
-   convierte una carrera en un error para el usuario.
-2. **Migraciones de EF** en lugar de `EnsureCreated()`.
-3. **Concurrencia optimista sobre el stock.** Un `rowversion` en `Articulo` para que dos
-   facturaciones simultáneas del mismo artículo no puedan pasar las dos la validación.
+   bloqueo o una secuencia del motor. El reintento resuelve la carrera después de que
+   ocurre; una secuencia la evita.
+2. **Migraciones de EF** en lugar de `EnsureCreated()`. Con los índices únicos y los
+   tokens de concurrencia que agregué, quien tenga una base vieja tiene que borrarla.
+3. **Reintento con contexto fresco en la facturación.** Los tokens de concurrencia ya
+   garantizan que no se pierdan datos, pero el usuario que pierde la carrera recibe un
+   error y tiene que reintentar a mano. Reintentar del lado del servidor con un
+   `DbContext` nuevo lo haría transparente.
 4. **Persistir los importes por línea al facturar.** Hoy la factura guarda los totales
    pero el detalle se recalcula desde el presupuesto. Si mañana cambia la regla de
    redondeo, las facturas viejas cambian de número.
