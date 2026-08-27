@@ -20,7 +20,7 @@ public record CrearPresupuestoRequest(
     [Range(1, int.MaxValue, ErrorMessage = "El cliente es obligatorio.")]
     int ClienteId,
 
-    [Range(1, 3650, ErrorMessage = "La validez debe ser de al menos un dia.")]
+    [Range(1, 3650, ErrorMessage = "La validez debe estar entre 1 y 3650 dias.")]
     int ValidezDias,
 
     [Required(ErrorMessage = "El presupuesto debe tener al menos un item.")]
