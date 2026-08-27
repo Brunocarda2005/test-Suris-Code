@@ -73,7 +73,10 @@ export function PresupuestoEditor({
     return lista;
   }, [clienteId, lineas, validezDias]);
 
-  const puedeGuardar = problemas.length === 0 && !guardando;
+  // El boton queda habilitado aunque falten datos: al pulsarlo se muestran los
+  // problemas. Deshabilitarlo dejaria al usuario sin ninguna pista de que falta,
+  // porque los mensajes solo aparecen despues del primer intento.
+  const puedeGuardar = !guardando;
 
   function agregarArticulo(articulo: Articulo) {
     setLineas((actuales) => {
