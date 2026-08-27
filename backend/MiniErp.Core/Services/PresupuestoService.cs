@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using MiniErp.Core.Data;
 using MiniErp.Core.Models;
 
@@ -18,22 +18,43 @@ public class PresupuestoService
     }
 
     /// <summary>
-    /// Calcula subtotal, IVA y total de un presupuesto. El descuento se aplica
-    /// por linea antes del IVA.
+    /// Redondeo monetario: 2 decimales, medio hacia arriba. Es el redondeo comercial
+    /// habitual y el unico punto del calculo donde se pierde precision, para que el
+    /// cliente pueda replicarlo exactamente.
+    /// </summary>
+    public static decimal Redondear(decimal valor) => Math.Round(valor, 2, MidpointRounding.AwayFromZero);
+
+    /// <summary>
+    /// Subtotal de una linea: cantidad x precio unitario con el descuento ya aplicado.
+    /// El descuento se aplica antes del IVA.
+    /// </summary>
+    public static decimal SubtotalLinea(PresupuestoItem item)
+        => Redondear(item.Cantidad * item.PrecioUnitario * (1 - item.DescuentoPct / 100m));
+
+    /// <summary>
+    /// IVA de una linea segun la alicuota congelada en el item al crear el presupuesto.
+    /// Cada linea puede tener una alicuota distinta (21% o 10,5%).
+    /// </summary>
+    public static decimal IvaLinea(PresupuestoItem item)
+        => Redondear(SubtotalLinea(item) * item.AlicuotaIva / 100m);
+
+    /// <summary>
+    /// Calcula subtotal, IVA y total de un presupuesto. El IVA se resuelve por linea
+    /// con la alicuota de cada articulo, redondeando cada linea a 2 decimales antes
+    /// de acumular.
     /// </summary>
     public Totales CalcularTotales(Presupuesto presupuesto)
     {
         decimal subtotal = 0m;
+        decimal iva = 0m;
+
         foreach (var item in presupuesto.Items)
         {
-            var subtotalLinea = item.Cantidad * item.PrecioUnitario * (1 - item.DescuentoPct / 100m);
-            subtotal += subtotalLinea;
+            subtotal += SubtotalLinea(item);
+            iva += IvaLinea(item);
         }
 
-        var iva = subtotal * 0.21m;
-        var total = subtotal + iva;
-
-        return new Totales(subtotal, iva, total);
+        return new Totales(subtotal, iva, subtotal + iva);
     }
 
     public async Task<Presupuesto> CrearAsync(int clienteId, int validezDias, List<PresupuestoItem> items)
