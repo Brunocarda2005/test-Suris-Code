@@ -1,3 +1,4 @@
+﻿using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MiniErp.Core.Data;
 using MiniErp.Core.Services;
@@ -12,6 +13,24 @@ builder.Services.AddScoped<PresupuestoService>();
 builder.Services.AddScoped<FacturacionService>();
 
 builder.Services.AddControllers();
+
+// Los errores de validacion automatica salen con la misma forma que los de negocio
+// ({ error }), para que el cliente tenga un unico camino de manejo de errores.
+builder.Services.Configure<ApiBehaviorOptions>(options =>
+{
+    options.InvalidModelStateResponseFactory = context =>
+    {
+        var errores = context.ModelState
+            .Where(e => e.Value is { Errors.Count: > 0 })
+            .ToDictionary(
+                e => e.Key,
+                e => e.Value!.Errors.Select(x => x.ErrorMessage).ToArray());
+
+        var mensaje = string.Join(" ", errores.SelectMany(e => e.Value));
+
+        return new BadRequestObjectResult(new { error = mensaje, errores });
+    };
+});
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 

@@ -1,9 +1,31 @@
+﻿using System.ComponentModel.DataAnnotations;
+
 namespace MiniErp.Api.Dtos;
 
 // ---- Requests ----
-public record CrearPresupuestoItemDto(int ArticuloId, int Cantidad, decimal DescuentoPct);
+// Las anotaciones las valida [ApiController] antes de entrar al metodo. Las reglas
+// que dependen de la base (que el cliente o el articulo existan) viven en el servicio.
 
-public record CrearPresupuestoRequest(int ClienteId, int ValidezDias, List<CrearPresupuestoItemDto> Items);
+public record CrearPresupuestoItemDto(
+    [property: Range(1, int.MaxValue, ErrorMessage = "El articulo es obligatorio.")]
+    int ArticuloId,
+
+    [property: Range(1, int.MaxValue, ErrorMessage = "La cantidad debe ser mayor a cero.")]
+    int Cantidad,
+
+    [property: Range(0, 100, ErrorMessage = "El descuento debe estar entre 0 y 100.")]
+    decimal DescuentoPct);
+
+public record CrearPresupuestoRequest(
+    [property: Range(1, int.MaxValue, ErrorMessage = "El cliente es obligatorio.")]
+    int ClienteId,
+
+    [property: Range(1, 3650, ErrorMessage = "La validez debe ser de al menos un dia.")]
+    int ValidezDias,
+
+    [property: Required(ErrorMessage = "El presupuesto debe tener al menos un item.")]
+    [property: MinLength(1, ErrorMessage = "El presupuesto debe tener al menos un item.")]
+    List<CrearPresupuestoItemDto> Items);
 
 // ---- Responses ----
 public record ArticuloDto(

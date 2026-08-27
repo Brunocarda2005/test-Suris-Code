@@ -57,14 +57,46 @@ public class PresupuestoService
         return new Totales(subtotal, iva, subtotal + iva);
     }
 
+    /// <summary>
+    /// Da de alta un presupuesto congelando precio y alicuota de cada articulo.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// Si el presupuesto no tiene items, la validez o alguna cantidad o descuento
+    /// estan fuera de rango, o el cliente o algun articulo no existen.
+    /// </exception>
     public async Task<Presupuesto> CrearAsync(int clienteId, int validezDias, List<PresupuestoItem> items)
     {
+        // Estas validaciones duplican a proposito las anotaciones del DTO: el servicio
+        // tambien se invoca desde los tests y desde Duplicar, sin pasar por el controller.
+        if (items is null || items.Count == 0)
+            throw new InvalidOperationException("El presupuesto debe tener al menos un item.");
+
+        if (validezDias < 1)
+            throw new InvalidOperationException("La validez debe ser de al menos un dia.");
+
         foreach (var item in items)
         {
-            var articulo = await _db.Articulos.FirstOrDefaultAsync(a => a.Id == item.ArticuloId)
-                ?? throw new InvalidOperationException($"El articulo {item.ArticuloId} no existe.");
+            if (item.Cantidad < 1)
+                throw new InvalidOperationException("La cantidad de cada item debe ser mayor a cero.");
 
-            // Tomamos precio y alicuota actuales del articulo como snapshot.
+            if (item.DescuentoPct < 0m || item.DescuentoPct > 100m)
+                throw new InvalidOperationException("El descuento de cada item debe estar entre 0 y 100.");
+        }
+
+        if (!await _db.Clientes.AnyAsync(c => c.Id == clienteId))
+            throw new InvalidOperationException($"El cliente {clienteId} no existe.");
+
+        var articuloIds = items.Select(i => i.ArticuloId).Distinct().ToList();
+        var articulos = await _db.Articulos
+            .Where(a => articuloIds.Contains(a.Id))
+            .ToDictionaryAsync(a => a.Id);
+
+        foreach (var item in items)
+        {
+            if (!articulos.TryGetValue(item.ArticuloId, out var articulo))
+                throw new InvalidOperationException($"El articulo {item.ArticuloId} no existe.");
+
+            // Snapshot: si manana cambia el precio o la alicuota, este presupuesto no se mueve.
             item.PrecioUnitario = articulo.PrecioUnitario;
             item.AlicuotaIva = articulo.AlicuotaIva;
         }
